@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1b2f">
+<title>Pelari Kalcer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <header class="atas">
+    <div class="angka"><span id="jarak">0,0 km</span><span id="waktu">00:00</span></div>
+    <svg id="peta" viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Bentuk lintasan">
+      <path class="profil"/>
+      <rect id="posisi" x="0" y="0" width="3" height="40"/>
+    </svg>
+  </header>
+
+  <svg id="dunia" viewBox="0 28 390 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <g id="kamera"><path id="tanah"/><g id="patok"></g></g>
+    <g id="pelari">
+      <g id="angin"><path d="M-46 -62h22M-56 -44h30M-44 -26h20"/></g>
+      <path id="kaki"/>
+      <g id="badan">
+        <rect x="-9" y="-56" width="18" height="32" rx="8" class="baju"/>
+        <circle id="kepala" cx="3" cy="-70" r="14"/>
+      </g>
+      <path id="tangan"/>
+    </g>
+  </svg>
+  <p id="kabar" role="status"></p>
+
+  <footer class="bawah">
+    <p id="medan">Datar</p>
+    <p id="depan">&nbsp;</p>
+    <div id="napas" role="meter" aria-label="Napas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span></span></div>
+    <p class="petunjuk">Tahan = ngebut · lepas = santai</p>
+  </footer>
+
+  <div id="hitung" hidden>3</div>
+
+  <section id="layar-mulai" class="layar">
+    <h1>Pelari Kalcer</h1>
+    <p class="sub">5K. Jangan sampai tumbang.</p>
+    <svg viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Lintasan: tiga tanjakan, tiga turunan"><path class="profil"/></svg>
+    <ul>
+      <li><b>Tahan</b> layar buat ngebut, <b>lepas</b> buat santai.</li>
+      <li>Di <b>tanjakan</b>, lepas = jalan kaki.</li>
+      <li>Napas habis = <b>tumbang</b>.</li>
+    </ul>
+    <p id="rekor-awal"></p>
+    <button id="mulai" type="button">Mulai</button>
+    <p class="kecil">Prototipe: baru ngetes rasanya, gambar nyusul.</p>
+  </section>
+
+  <section id="layar-jeda" class="layar" hidden>
+    <h2>Jeda</h2>
+    <button id="lanjut" type="button">Lanjut</button>
+  </section>
+
+  <section id="layar-selesai" class="layar" hidden>
+    <h2>Finish!</h2>
+    <p id="hasil-waktu"></p>
+    <p id="hasil-rekor"></p>
+    <p id="hasil-tumbang"></p>
+    <button id="ulang" type="button">Lari lagi</button>
+  </section>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>
