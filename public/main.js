@@ -1,5 +1,6 @@
 // Layar, input tahan/lepas, dan gambar. Aturan mainnya di game.js.
-import { RUAS, LINTASAN, JARAK, buatLari, kondisiDi, formatWaktu, bacaRekor, catatRekor } from './game.js'
+import { RUAS, LINTASAN, JARAK, TANDA_GODAAN, buatLari, kondisiDi, formatWaktu, bacaRekor, catatRekor, mukaFoto, gelar, tantangan } from './game.js'
+import { buatSuara } from './suara.js'
 
 const $ = (s) => document.querySelector(s)
 const PX = 0.75 // px per meter
@@ -50,6 +51,72 @@ $('#ruas').innerHTML = LINTASAN.map((isi, i) => {
 }).join('')
 const rombongan = [...document.querySelectorAll('.rombongan')]
 
+// ---- muka: dipake di kepala pelari dan di foto kartu (koordinatnya ngikut kepala pelari)
+const mata = '<circle class="isi" cx="5" cy="-73" r="1.9"/><circle class="isi" cx="12" cy="-73" r="1.9"/>'
+const keringat = (x, y) => `<path class="keringat" d="M${x} ${y}q4 6 0 8q-4 -2 0 -8z"/>`
+const MUKA = {
+  segar: `${mata}<path d="M4 -66q4.5 5 9 0"/>`,
+  capek: `<path d="M3 -73h4M10 -73h4M5 -63h8"/>${keringat(-7, -80)}`,
+  ngos: `<path d="M3 -76l4 3-4 3M15 -76l-4 3 4 3"/><ellipse class="isi" cx="10" cy="-63" rx="3.5" ry="4.5"/>${keringat(-7, -80)}${keringat(19, -76)}`,
+  gaya: '<path class="isi" d="M0 -77h8v4q-4 4-8 0zM10 -77h8v4q-4 4-8 0z"/><path d="M8 -76h2"/><path class="isi" d="M3 -67q6 9 12 0z"/>',
+  tumbang: '<path d="M3 -76l5 5M8 -76l-5 5M10 -76l5 5M15 -76l-5 5M4 -63q2.5 -3 5 0t5 0"/>',
+}
+$('#muka').innerHTML = Object.entries(MUKA).map(([nama, isi]) => `<g class="muka ${nama}">${isi}</g>`).join('')
+
+// ---- godaan: posisinya diacak tiap ronde, jadi digambar ulang tiap mulai
+const TANDA = { air: 'Meja air di depan!', foto: 'Ada fotografer!', bapak: '“Permisi, Mas!”' }
+const PILIHAN = { air: 'tahan: lewat · lepas: minum', foto: 'tahan: gaya · lepas: santai', bapak: 'tahan: bales · lepas: ikhlas' }
+const AKIBAT = {
+  air: { lepas: 'Glek! Seger', tahan: 'Dilewat. Gas terus' },
+  foto: { tahan: 'Gaya dulu! Cekrek', lepas: 'Cekrek. Apa adanya' },
+  bapak: { lepas: '“Mari, Mas.” Silakan, Pak', tahan: 'Kepancing! Boros napas' },
+}
+const CATATAN = {
+  air: { lepas: 'Air: minum', tahan: 'Air: dilewat' },
+  foto: { tahan: 'Foto: gaya', lepas: 'Foto: apa adanya' },
+  bapak: { lepas: 'Bapak-bapak: diikhlasin', tahan: 'Bapak-bapak: dibales' },
+}
+const HABIS_GODAAN = 80 // meter: selama ini akibatnya masih ditampilin
+
+function gambarGodaan() {
+  $('#godaan').innerHTML = lari.state.godaan.map((g) => {
+    const barang = {
+      air: '<use href="#meja-air" class="meja-air" x="4"/>',
+      // fotografernya berdiri agak di depan, ngadep pelari: jepretnya pas lewat garis
+      foto: '<use href="#fotografer" class="fotografer" x="45"/><use href="#bintang" class="kilat" x="52" y="-60"/>',
+      bapak: '', // bapaknya lari, bukan nempel di jalan
+    }[g.jenis]
+    return `<g class="godaan-${g.jenis}" transform="translate(${g.jarak * PX} 0)"><path class="garis" d="M0 3L-10 30"/>${barang}</g>`
+  }).join('')
+}
+
+/** Bapak-bapak: nyusul dari belakang, terus nyalip (diikhlasin) atau ketinggalan (dibales). */
+function gambarBapak(s) {
+  const g = s.godaan.find((x) => x.jenis === 'bapak')
+  const lewat = s.jarak - g.jarak // negatif = belum sampai garis
+  // Ruang di belakang pelari sempit (~50 px), jadi dia mulainya udah deket.
+  let jarakDariPelari = -70 + 35 * Math.min(Math.max(1 + lewat / TANDA_GODAAN, 0), 1) // meter
+  if (lewat > 0) jarakDariPelari += g.hasil === 'tahan' ? -lewat * 0.6 : lewat * 2
+  const x = PELARI.x + jarakDariPelari * PX
+  const ada = lewat >= -TANDA_GODAAN && x > -40 && x < 430
+  $('#bapak').setAttribute('display', ada ? 'inline' : 'none')
+  if (!ada) return
+  $('#bapak').setAttribute('transform', `translate(${x} ${PELARI.y + 4})`)
+  const a = ayunan(s.jarak, 11, 2.5)
+  $('#kaki-bapak').setAttribute('d', `M0 -26 L${a} -13 L${a - 4} -4 M0 -26 L${-a} -13 L${-a - 6} -4`)
+}
+
+/** Start: yang lain langsung ngacir. Cuma tontonan, nggak ada aturannya. */
+function gambarNgacir(s) {
+  const ada = s.waktu < 6
+  $('#ngacir').setAttribute('display', ada ? 'inline' : 'none')
+  if (!ada) return
+  ;[[20, 110], [-40, 96], [50, 100]].forEach(([awal, laju], i) => {
+    const x = PELARI.x + (awal + laju * s.waktu - s.jarak) * PX
+    document.querySelector(`#ngacir .n${i}`).setAttribute('transform', `translate(${x} ${PELARI.y - 2 + i * 3})`)
+  })
+}
+
 // ---- peta kecil (atas layar dan layar awal): bentuk ikonnya beda, nggak cuma warnanya
 const petak = 300 / LINTASAN.length
 const peta = LINTASAN.map((isi, i) => {
@@ -69,7 +136,7 @@ const ATURAN = { lancar: 'tahan: ngebut', kerumunan: 'lepas: jalan kaki', rombon
 
 const ayunan = (jarak, lebar, geser = 0) => (diam.matches || fase !== 'lari' ? 8 : Math.sin(jarak / 9 + geser) * lebar)
 
-function gambarPelari(s, jongkok, jalan) {
+function gambarPelari(s, jongkok, jalan, pose) {
   const ayun = ayunan(s.jarak, s.ngebut ? 18 : jalan ? 6 : 12)
   const condong = jongkok ? 65 : s.ngebut ? 18 : 5
   const kaki = (lutut, telapak) => `M0 -26 L${lutut} -13 L${telapak} 0`
@@ -77,8 +144,14 @@ function gambarPelari(s, jongkok, jalan) {
   $('#badan').setAttribute('transform', `rotate(${condong} 0 -26)`)
   // Bahu ikut muter sama badan; pas tumbang tangannya numpu di lutut.
   const bahu = [Math.sin((condong * Math.PI) / 180) * 24, -26 - Math.cos((condong * Math.PI) / 180) * 24]
-  const tangan = jongkok ? [11, -14] : [bahu[0] + 4 - ayun * 0.8, bahu[1] + 17]
-  $('#tangan').setAttribute('d', `M${bahu} L${tangan}`)
+  const minum = s.minum > 0 && !s.tumbang
+  $('#gelas').setAttribute('display', minum ? 'inline' : 'none')
+  const tangan = jongkok ? [11, -14]
+    : minum ? [bahu[0] + 14, bahu[1] - 6]
+    : pose ? [bahu[0] + 24, bahu[1] - 2]
+    : [bahu[0] + 4 - ayun * 0.8, bahu[1] + 17]
+  const jariV = pose && !jongkok && !minum ? ` M${tangan} l2 -11 M${tangan} l10 -7` : ''
+  $('#tangan').setAttribute('d', `M${bahu} L${tangan}${jariV}`)
 }
 
 // Rombongan nunggu di awal ruasnya, ikut lari bareng selama di situ, ketinggalan di ujungnya.
@@ -100,8 +173,16 @@ function gambar() {
 
   const jongkok = s.tumbang && s.diam > 0
   const jalan = s.tumbang ? !jongkok : kondisi === 'kerumunan' && !s.ngebut
-  gambarPelari(s, jongkok, jalan)
+  // Godaan yang lagi di layar: dari tandanya muncul sampai akibatnya abis ditampilin.
+  const godaan = s.godaan.find((g) => s.jarak >= g.jarak - TANDA_GODAAN && s.jarak < g.jarak + HABIS_GODAAN)
+  const pose = godaan?.jenis === 'foto' && godaan.hasil === 'tahan'
+  stage.dataset.muka = s.tumbang ? 'tumbang' : pose ? 'gaya' : mukaFoto({ napas: s.napas })
+  gambarPelari(s, jongkok, jalan, pose)
   gambarRombongan(s)
+  gambarBapak(s)
+  gambarNgacir(s)
+  const kilat = document.querySelector('.kilat')
+  kilat?.classList.toggle('nyala', godaan?.jenis === 'foto' && godaan.hasil !== null)
 
   tulis($('#jarak'), `${(Math.floor(s.jarak / 100) / 10).toFixed(1).replace('.', ',')} km`)
   tulis($('#waktu'), formatWaktu(s.waktu))
@@ -117,7 +198,8 @@ function gambar() {
   const i = Math.floor(s.jarak / RUAS) + 1
   const sisa = i * RUAS - s.jarak
   const nanti = LINTASAN[i]
-  tulis($('#depan'), nanti && nanti !== kondisi && sisa <= 300 ? `${NAMA[nanti]} ${Math.ceil(sisa / 50) * 50} m lagi` : '\u00a0')
+  const aba = nanti && nanti !== kondisi && sisa <= 300 ? `${NAMA[nanti]} ${Math.ceil(sisa / 50) * 50} m lagi` : '\u00a0'
+  tulis($('#depan'), aba)
 
   // Petunjuk cuma di kerumunan dan rombongan yang pertama.
   const baruMasuk = s.jarak % RUAS < 150
@@ -125,11 +207,29 @@ function gambar() {
   if (jongkok) kabar = 'TUMBANG! Pegang lutut dulu'
   else if (s.tumbang) kabar = 'Jalan dulu…'
   else if (s.kunci && ditahan) kabar = 'Angkat jari dulu'
+  else if (s.kejar > 0) kabar = AKIBAT.bapak.tahan
+  else if (godaan) kabar = godaan.hasil ? AKIBAT[godaan.jenis][godaan.hasil] : TANDA[godaan.jenis]
   else if (s.napas <= 25) kabar = 'Ngos-ngosan!'
   else if (kondisi === 'kerumunan' && baruMasuk && s.jarak < 1500) kabar = 'Rame! Lepas = jalan kaki'
   else if (kondisi === 'rombongan' && baruMasuk && s.jarak < 2000) kabar = 'Nebeng! Lepas pun kenceng'
+  else if (s.waktu < 4) kabar = 'Semua ngacir! Ikutan?'
   tulis($('#kabar'), fase === 'lari' ? kabar : '')
+  // Pilihannya cuma selama masih bisa milih: sebelum garis, dan nggak lagi tumbang.
+  tulis($('#pilihan'), fase === 'lari' && !s.tumbang && godaan && godaan.hasil === null ? PILIHAN[godaan.jenis] : '')
 }
+
+// ---- suara napas
+const KUNCI_SUARA = 'pelari-kalcer:suara'
+const suara = buatSuara()
+let bunyi = true
+try { bunyi = simpanan?.getItem(KUNCI_SUARA) !== 'mati' } catch { /* simpanan diblokir */ }
+const tulisSuara = () => tulis($('#suara'), `Suara: ${bunyi ? 'nyala' : 'mati'}`)
+function gantiSuara() {
+  bunyi = !bunyi
+  try { simpanan?.setItem(KUNCI_SUARA, bunyi ? 'nyala' : 'mati') } catch { /* nggak kesimpen */ }
+  tulisSuara()
+}
+tulisSuara()
 
 // ---- alur layar
 function tampil(nama) {
@@ -157,6 +257,8 @@ function hitungMundur() {
 function mulai() {
   if (fase !== 'mulai' && fase !== 'selesai') return
   lari = buatLari()
+  gambarGodaan()
+  if (bunyi) suara.nyala()
   tampil(null)
   hitungMundur()
   gambar()
@@ -170,11 +272,13 @@ function jeda() {
   ditahan = false
   clearTimeout(pengatur)
   $('#hitung').hidden = true
+  suara.diam()
   tampil('jeda')
 }
 
 function lanjut() {
   if (fase !== 'jeda') return
+  if (bunyi) suara.nyala()
   tampil(null)
   if (sebelumJeda === 'hitung') hitungMundur()
   else fase = 'lari'
@@ -189,9 +293,19 @@ function tamat() {
   tulis($('#hasil-waktu'), formatWaktu(s.waktu))
   tulis($('#hasil-rekor'), r.baru ? (r.lama ? `Rekor baru! Sebelumnya ${formatWaktu(r.lama)}` : 'Rekor pertama lo.') : `Rekor lo ${formatWaktu(r.rekor)}`)
   tulis($('#hasil-tumbang'), s.jumlahTumbang ? `Tumbang ${s.jumlahTumbang}×` : 'Nggak tumbang sama sekali.')
+  const muka = mukaFoto(s.foto)
+  const lokasiFoto = s.godaan.find((g) => g.jenis === 'foto').jarak
+  $('#foto').setAttribute('data-muka', muka)
+  $('#foto-muka').innerHTML = MUKA[muka]
+  tulis($('#foto-ket'), `km ${(lokasiFoto / 1000).toFixed(1).replace('.', ',')}`)
+  tulis($('#hasil-gelar'), gelar(s))
+  tulis($('#hasil-catatan'), s.godaan.map((g) => CATATAN[g.jenis][g.hasil]).join(' · '))
+  tulis($('#hasil-tantangan'), tantangan(s, r.rekor))
+  suara.diam()
   tampil('selesai')
   stage.classList.remove('ngebut')
   tulis($('#kabar'), '')
+  tulis($('#pilihan'), '')
   // Jeda bentar biar jari yang baru diangkat nggak langsung mencet tombol.
   const ulang = $('#ulang')
   ulang.disabled = true
@@ -219,7 +333,7 @@ stage.addEventListener('contextmenu', (e) => e.preventDefault())
 // yang mulai di tombol itu, atau dari keyboard (detail 0).
 let awalPencet = null
 document.addEventListener('pointerdown', (e) => (awalPencet = e.target), true)
-for (const [id, aksi] of [['#mulai', mulai], ['#lanjut', lanjut], ['#ulang', mulai]]) {
+for (const [id, aksi] of [['#mulai', mulai], ['#suara', gantiSuara], ['#lanjut', lanjut], ['#ulang', mulai]]) {
   const tombol = $(id)
   tombol.addEventListener('click', (e) => (e.detail === 0 || awalPencet === tombol) && aksi())
 }
@@ -238,6 +352,7 @@ function bingkai(t) {
   if (fase === 'lari') {
     const tadi = lari.state.jumlahTumbang
     lari.maju(dt, ditahan)
+    if (bunyi) suara.napas(lari.state)
     if (lari.state.jumlahTumbang > tadi) {
       try { navigator.vibrate?.(250) } catch { /* nggak semua HP bisa getar */ }
       stage.classList.remove('goyang')
@@ -249,5 +364,6 @@ function bingkai(t) {
   }
   requestAnimationFrame(bingkai)
 }
+gambarGodaan()
 gambar()
 requestAnimationFrame(bingkai)

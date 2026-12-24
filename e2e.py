@@ -1,6 +1,6 @@
 # Test di browser beneran: python3 e2e.py [folder_screenshot]
 # Butuh Playwright untuk Python + Chromium.
-import functools, http.server, pathlib, sys, threading, traceback
+import functools, http.server, pathlib, sys, threading, time, traceback
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).parent / "public"
@@ -24,7 +24,14 @@ class Hp:
         if blokir:
             self.ctx.add_init_script("Object.defineProperty(window, 'localStorage', {get() { throw new Error('diblokir') }})")
         if rekor:
-            self.ctx.add_init_script(f"localStorage.setItem('pelari-kalcer:rekor:v1:lintasan-1', '{rekor}')")
+            self.ctx.add_init_script(f"localStorage.setItem('pelari-kalcer:rekor:v1:lintasan-2', '{rekor}')")
+        # acak dibikin tetap (urutan godaan: air 750 m, foto 2250 m, bapak 3750 m) dan audio dicatat
+        self.ctx.add_init_script("""
+            Math.random = () => 0.5
+            window.__audio = []
+            const Asli = window.AudioContext
+            window.AudioContext = class extends Asli { constructor(...a) { super(...a); window.__audio.push(this) } }
+        """)
         self.page = self.ctx.new_page()
         self.salah = []
         self.page.on("pageerror", lambda e: self.salah.append(str(e)))
@@ -193,33 +200,146 @@ def tes_jeda_pas_nahan(b):
 
 def tes_finish(b):
     hp = Hp(b)
-    # cari posisi tombol "Lari lagi" di kartu finish, biar jarinya pas nahan di situ
-    hp.page.evaluate("const l = document.querySelector('#layar-selesai'); l.hidden = false; l.querySelectorAll('p').forEach(p => p.textContent = '00:00')")
-    kotak = hp.page.locator("#ulang").bounding_box()
-    hp.page.evaluate("document.querySelector('#layar-selesai').hidden = true")
+    def sampai_finish(x=195, y=450):
+        hp.tahan(x, y)
+        for _ in range(250):
+            hp.lewat(1)
+            if hp.kelihatan("#layar-selesai"):
+                return
+        raise AssertionError("nggak finish-finish")
     hp.mulai()
-    # nahan dari start sampai finish: tumbang sekali, sisanya jalan santai
-    hp.tahan(kotak["x"] + kotak["width"] / 2, kotak["y"] + kotak["height"] / 2)
-    for _ in range(200):
-        hp.lewat(1)
-        if hp.kelihatan("#layar-selesai"):
-            break
-    assert hp.kelihatan("#layar-selesai")
-    assert hp.page.is_disabled("#ulang")
+    sampai_finish()  # nahan dari start: tumbang sekali, sisanya jalan santai
     assert "Rekor pertama" in hp.teks("#hasil-rekor")
     assert "Tumbang 1" in hp.teks("#hasil-tumbang")
+    assert hp.teks("#hasil-gelar") in ("Raja tumbang", "Korban gengsi")
+    assert hp.teks("#hasil-tantangan") == "Tantangan: finish tanpa tumbang."
+    pertama = hp.teks("#hasil-waktu")
+    hp.lepas(); hp.lewat(0.7)
+    kotak = hp.page.locator("#ulang").bounding_box()
+    hp.page.click("#ulang")
+    assert not hp.kelihatan("#layar-selesai") and hp.kelihatan("#hitung")
+    assert hp.napas() == 100 and hp.km() == 0 and hp.teks("#waktu") == "00:00"
+    hp.lewat(2.3)
+    # ronde kedua: jari nahan tepat di posisi tombol "Lari lagi" sampai finish
+    sampai_finish(kotak["x"] + kotak["width"] / 2, kotak["y"] + kotak["height"] / 2)
+    assert hp.page.is_disabled("#ulang")
     hp.lewat(0.7)
     assert not hp.page.is_disabled("#ulang")
     hp.lepas(); hp.lewat(0.5)
     assert hp.kelihatan("#layar-selesai"), "angkat jari pas finish nggak boleh mencet apa pun"
     hp.shot("5-finish")
     waktu = hp.teks("#hasil-waktu")
-    hp.page.click("#ulang")
-    assert not hp.kelihatan("#layar-selesai") and hp.kelihatan("#hitung")
-    assert hp.napas() == 100 and hp.km() == 0 and hp.teks("#waktu") == "00:00"
-    # rekor bertahan setelah dibuka ulang
     hp.page.reload(); hp.page.wait_for_load_state("networkidle")
-    assert waktu in hp.teks("#rekor-awal")
+    # jam palsu tetep jalan di waktu asli, jadi dua ronde bisa beda tipis: rekornya yang paling cepet
+    assert min(pertama, waktu) in hp.teks("#rekor-awal"), (pertama, waktu, hp.teks("#rekor-awal"))
+    hp.beres()
+
+def tunggu(hp, sel, isi, batas=200):
+    for _ in range(batas * 4):
+        hp.lewat(0.25)
+        if isi in hp.teks(sel):
+            return
+    raise AssertionError(f"nggak muncul {isi!r} di {sel}: {hp.teks(sel)!r}")
+
+def tes_godaan(b):
+    hp = Hp(b)
+    hp.mulai()
+    def tengah(sel):  # titik tengah; tepi kiri pelari nggak bisa dipake, garis angin yang transparan ikut kehitung
+        k = hp.page.locator(sel).bounding_box()
+        return k["x"] + k["width"] / 2
+    # air: aba-aba, pilihan, barangnya keliatan, terus minum
+    tunggu(hp, "#kabar", "Meja air")
+    assert "lepas: minum" in hp.teks("#pilihan")
+    # pilihannya nempel di bawah tulisan besar, bukan di bawah layar (ketutup jempol)
+    y = lambda sel: hp.page.locator(sel).bounding_box()["y"]
+    assert y("#kabar") < y("#pilihan") < hp.page.viewport_size["height"] / 2
+    assert hp.di_jalan("#godaan .meja-air") == 1, "meja air harus keliatan sebelum sampai"
+    hp.shot("6-air")
+    tunggu(hp, "#kabar", "Glek")
+    assert hp.teks("#pilihan").strip() == ""
+    hp.shot("6b-minum")
+    # fotografer: nahan = gaya
+    tunggu(hp, "#kabar", "Ada fotografer")
+    assert "tahan: gaya" in hp.teks("#pilihan")
+    assert hp.di_jalan("#godaan .fotografer") == 1
+    hp.tahan()
+    tunggu(hp, "#kabar", "Gaya dulu")
+    hp.shot("7-foto")
+    hp.lepas()
+    # bapak-bapak: datang dari belakang, diikhlasin = dia nyalip
+    tunggu(hp, "#kabar", "Permisi")
+    assert tengah("#bapak") > hp.page.locator("#dunia").bounding_box()["x"], "pas dia nyapa, orangnya udah harus keliatan"
+    hp.lewat(1)
+    assert hp.kelihatan("#bapak") and tengah("#bapak") < tengah("#kepala")
+    hp.shot("8-bapak")
+    tunggu(hp, "#kabar", "Silakan, Pak")
+    hp.lewat(1)
+    assert tengah("#bapak") > tengah("#kepala"), "diikhlasin: bapaknya nyalip"
+    for _ in range(200):
+        hp.lewat(1)
+        if hp.kelihatan("#layar-selesai"):
+            break
+    hp.lewat(1)
+    assert hp.teks("#hasil-gelar") == "Kalah sama bapak-bapak"
+    assert hp.page.get_attribute("#foto", "data-muka") == "gaya"
+    assert hp.teks("#foto-ket") == "km 2,3"
+    catatan = hp.teks("#hasil-catatan")
+    assert "Air: minum" in catatan and "Foto: gaya" in catatan and "diikhlasin" in catatan, catatan
+    assert "Kurang berani" in hp.teks("#hasil-tantangan")
+    hp.shot("9-kartu")
+    hp.beres()
+
+def tes_suara(b):
+    hp = Hp(b)
+    keadaan = lambda: hp.page.evaluate("window.__audio.map((a) => a.state)")
+    def jadi(status):
+        for _ in range(60):
+            if keadaan() == [status]:
+                return
+            time.sleep(0.05)
+        raise AssertionError((status, keadaan()))
+    assert keadaan() == [], "belum pencet apa-apa: belum boleh ada audio"
+    hp.mulai(); hp.lewat(3)
+    jadi("running")
+    hp.page.evaluate("dispatchEvent(new Event('blur'))")
+    jadi("suspended")
+    hp.page.click("#lanjut")
+    jadi("running")
+    hp.beres()
+
+    hp = Hp(b)
+    assert hp.teks("#suara") == "Suara: nyala"
+    hp.page.click("#suara")
+    assert hp.teks("#suara") == "Suara: mati"
+    hp.page.reload(); hp.page.wait_for_load_state("networkidle")
+    assert hp.teks("#suara") == "Suara: mati", "pilihan suara harus keinget"
+    hp.mulai(); hp.lewat(2)
+    assert keadaan() == [], "suara mati: nggak bikin audio sama sekali"
+    hp.beres()
+
+def tes_muka(b):
+    hp = Hp(b)
+    hp.mulai()
+    tampak = lambda sel: hp.page.evaluate("(s) => getComputedStyle(document.querySelector(s)).display !== 'none'", sel)
+    assert tampak(".muka.segar") and not tampak(".muka.ngos")
+    hp.tahan()
+    for _ in range(150):
+        hp.lewat(0.1)
+        if hp.napas() <= 29:  # bar dibuletin: "30" bisa jadi 30,3 yang mukanya belum ngos
+            break
+    assert tampak(".muka.ngos") and not tampak(".muka.segar") and not tampak(".muka.capek")
+    hp.shot("10-ngos")
+    hp.beres()
+
+def tes_start(b):
+    hp = Hp(b)
+    hp.mulai(); hp.lewat(1)
+    tepi = lambda sel: hp.page.locator(sel).bounding_box()["x"]
+    assert "ngacir" in hp.teks("#kabar")
+    assert tepi("#ngacir .n0") > tepi("#kepala") + 20, "pelari lain langsung ngacir"
+    hp.shot("11-start")
+    hp.lewat(8)
+    assert not hp.kelihatan("#ngacir")
     hp.beres()
 
 def sampai(hp, nama, tiap_aba_aba=None):
@@ -310,7 +430,7 @@ def tes_ukuran_dan_gerakan(b):
         hp = Hp(b, viewport={"width": w, "height": h}, rekor=120)
         hp.shot(f"mulai-{w}x{h}")
         assert hp.page.locator("#layar-mulai svg").bounding_box()["height"] >= 40, (w, h, "peta di layar awal kegencet")
-        for sel in ("#layar-mulai h1", "#mulai", "#layar-mulai .kecil"):
+        for sel in ("#layar-mulai h1", "#mulai", "#suara"):
             kotak = hp.page.locator(sel).bounding_box()
             assert kotak["y"] >= 0 and kotak["y"] + kotak["height"] <= h, (w, h, sel, kotak)
         hp.mulai()
@@ -319,6 +439,20 @@ def tes_ukuran_dan_gerakan(b):
         bawah = hp.page.locator(".bawah").bounding_box()
         assert bawah["y"] + bawah["height"] <= h + 1, (w, h, bawah)
         hp.shot(f"ukuran-{w}x{h}")
+        hp.beres()
+    # kartu finish paling penuh (udah punya rekor) harus muat juga di layar paling sempit dan paling pendek
+    for w, h in ((320, 568), (844, 390)):
+        hp = Hp(b, viewport={"width": w, "height": h}, rekor=120)
+        hp.mulai()
+        for _ in range(250):
+            hp.lewat(1)
+            if hp.kelihatan("#layar-selesai"):
+                break
+        hp.lewat(1)
+        hp.shot(f"kartu-{w}x{h}")
+        for sel in ("#layar-selesai h2", "#hasil-gelar", "#foto", "#ulang", "#layar-selesai .kecil"):
+            kotak = hp.page.locator(sel).bounding_box()
+            assert kotak["y"] >= 0 and kotak["y"] + kotak["height"] <= h, (w, h, sel, kotak)
         hp.beres()
     hp = Hp(b, reduced_motion="reduce")
     hp.mulai(); hp.tahan(); hp.lewat(10)

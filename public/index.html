@@ -41,20 +41,48 @@
         <rect x="-7" y="-51" width="14" height="26" rx="6" transform="rotate(8 0 -28)"/>
         <circle cx="4" cy="-62" r="10"/>
       </g>
+      <g id="meja-air">
+        <path d="M6 -26V0M50 -26V0" stroke="currentColor" stroke-width="4"/>
+        <rect x="2" y="-31" width="52" height="7" rx="2"/>
+        <path d="M8 -42h9l-2 11h-5zM21 -42h9l-2 11h-5z"/>
+        <rect x="36" y="-54" width="13" height="23" rx="4"/>
+      </g>
+      <g id="fotografer">
+        <path d="M30 -26L22 -12L24 0M32 -26L44 -14L38 0" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="22" y="-52" width="17" height="28" rx="8" transform="rotate(-10 30 -38)"/>
+        <circle cx="26" cy="-62" r="10"/>
+        <rect x="6" y="-66" width="17" height="12" rx="2" class="kamera-foto"/>
+        <circle cx="7" cy="-60" r="5" class="kamera-foto"/>
+      </g>
+      <path id="bintang" d="M0 -18L4 -5L17 -9L8 1L18 11L4 7L1 20L-4 8L-17 12L-8 1L-17 -10L-4 -5Z"/>
     </defs>
     <g id="kota"></g>
-    <g id="kamera"><path id="tanah"/><path id="marka"/><g id="ruas"></g><g id="patok"></g></g>
+    <g id="kamera"><path id="tanah"/><path id="marka"/><g id="ruas"></g><g id="godaan"></g><g id="patok"></g></g>
+    <g id="ngacir" display="none"><use href="#pacer" class="n0"/><use href="#pacer" class="n1"/><use href="#pacer" class="n2"/></g>
+    <g id="bapak" display="none">
+      <path id="kaki-bapak"/>
+      <ellipse cx="2" cy="-40" rx="13" ry="18"/>
+      <circle cx="5" cy="-68" r="12"/>
+      <circle class="mata" cx="10" cy="-71" r="2"/>
+      <path class="kumis" d="M6 -63q5 -4 8 1q3 -5 7 -1"/>
+      <path class="rambut" d="M0 -80q4 -6 9 -2M-6 -76q1 -6 6 -5"/>
+    </g>
     <g id="pelari">
       <g id="angin"><path d="M-46 -62h22M-56 -44h30M-44 -26h20"/></g>
       <path id="kaki"/>
       <g id="badan">
         <rect x="-9" y="-56" width="18" height="32" rx="8" class="baju"/>
         <circle id="kepala" cx="3" cy="-70" r="14"/>
+        <g id="muka"></g>
+        <rect id="gelas" x="13" y="-66" width="8" height="10" rx="1.5" display="none"/>
       </g>
       <path id="tangan"/>
     </g>
   </svg>
-  <p id="kabar" role="status"></p>
+  <div id="info" role="status">
+    <p id="kabar"></p>
+    <p id="pilihan"></p>
+  </div>
 
   <footer class="bawah">
     <p id="kondisi">Datar</p>
@@ -77,7 +105,7 @@
     </ul>
     <p id="rekor-awal"></p>
     <button id="mulai" type="button">Mulai</button>
-    <p class="kecil">Prototipe: baru ngetes rasanya, gambar nyusul.</p>
+    <button id="suara" type="button">Suara: nyala</button>
   </section>
 
   <section id="layar-jeda" class="layar" hidden>
@@ -87,9 +115,27 @@
 
   <section id="layar-selesai" class="layar" hidden>
     <h2>Finish!</h2>
-    <p id="hasil-waktu"></p>
-    <p id="hasil-rekor"></p>
-    <p id="hasil-tumbang"></p>
+    <div class="kartu">
+      <figure class="polaroid">
+        <svg id="foto" viewBox="0 0 100 100" data-muka="segar" role="img" aria-label="Muka lo pas lewat fotografer">
+          <rect width="100" height="100" class="langit"/>
+          <path class="gedung" d="M0 100V52h15V38h13v26h9V46h12v54zM58 100V40h13v18h11V30h18v70z"/>
+          <path class="badan-foto" d="M18 100c0-22 13-31 32-31s32 9 32 31z"/>
+          <circle class="kepala-foto" cx="50" cy="44" r="25"/>
+          <g id="foto-muka" class="wajah" transform="translate(34.8 169) scale(1.786)"></g>
+          <g class="jari-v"><path d="M80 82L74 62M82 82L90 63"/><circle cx="81" cy="86" r="9"/></g>
+        </svg>
+        <figcaption id="foto-ket"></figcaption>
+      </figure>
+      <div class="hasil">
+        <p id="hasil-waktu"></p>
+        <p id="hasil-rekor"></p>
+        <p id="hasil-tumbang"></p>
+      </div>
+    </div>
+    <p id="hasil-gelar"></p>
+    <p id="hasil-catatan" class="kecil"></p>
+    <p id="hasil-tantangan"></p>
     <button id="ulang" type="button">Lari lagi</button>
   </section>
 </main>

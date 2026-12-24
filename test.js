@@ -1,10 +1,25 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { JARAK, LAJU, LANGKAH, KONDISI, ONGKOS_NGEBUT, kondisiDi, buatLari, formatWaktu, bacaRekor, catatRekor, KUNCI_REKOR } from './public/game.js'
+import { RUAS, JARAK, LAJU, LANGKAH, KONDISI, ONGKOS_NGEBUT, kondisiDi, buatLari, formatWaktu, bacaRekor, catatRekor, KUNCI_REKOR,
+  JENIS_GODAAN, AIR, BAPAK, FOTO, mukaFoto, gelar, tantangan } from './public/game.js'
+import { irama } from './public/suara.js'
+
+// Sumber acak yang bisa diulang, biar urutan dan posisi godaan sama tiap test.
+const acakBenih = (benih) => {
+  let x = 12345 + benih * 7919
+  return () => (x = (x * 16807) % 2147483647) / 2147483647
+}
+const baru = (benih = 1) => buatLari({ acak: acakBenih(benih) })
+// Buat ngetes mekanik dasar: tanpa godaan, biar nggak ikut keganggu.
+const polos = () => {
+  const g = baru()
+  g.state.godaan.length = 0
+  return g
+}
 
 // --- bot: tiap cara main = fungsi (state, kondisi) -> lagi nahan atau nggak
-function main(bot) {
-  const g = buatLari()
+function main(bot, benih = 1) {
+  const g = baru(benih)
   while (!g.state.selesai && g.state.waktu < 600) g.langkah(bot(g.state, kondisiDi(g.state.jarak)))
   return g.state
 }
@@ -85,7 +100,7 @@ test('satu ronde yang lumayan sekitar 90 detik', () => {
 })
 
 test('tiap mulai ngebut ada ongkosnya, sekali per pencetan', () => {
-  const g = buatLari()
+  const g = polos()
   g.langkah(true)
   const a = g.state.napas
   assert.ok(Math.abs(a - (100 - ONGKOS_NGEBUT - KONDISI.lancar.boros * LANGKAH)) < 1e-9)
@@ -94,7 +109,7 @@ test('tiap mulai ngebut ada ongkosnya, sekali per pencetan', () => {
 })
 
 test('habis tumbang: berhenti, jalan, dan baru bisa ngebut lagi setelah jari diangkat', () => {
-  const g = buatLari()
+  const g = polos()
   while (!g.state.tumbang) g.langkah(true)
   const posisi = g.state.jarak
   for (let i = 0; i < 60; i++) g.langkah(true)
@@ -124,7 +139,7 @@ test('isi lintasan: lancar di start, kerumunan di 1000 m, rombongan di 1500 m da
 
 test('layar 60 Hz dan 120 Hz hasilnya sama', () => {
   const jalan = (hz) => {
-    const g = buatLari()
+    const g = baru()
     for (let i = 0; i < hz * 30; i++) g.maju(1 / hz, i / hz < 8)
     return g.state
   }
@@ -134,13 +149,13 @@ test('layar 60 Hz dan 120 Hz hasilnya sama', () => {
 })
 
 test('frame yang ketinggalan jauh dipotong, bukan dilompatin', () => {
-  const g = buatLari()
+  const g = polos()
   g.maju(30, false)
   assert.ok(g.state.waktu <= 0.1 * LAJU + LANGKAH)
 })
 
 test('finish berhenti di 5000 dan waktunya nggak nambah', () => {
-  const g = buatLari()
+  const g = polos()
   while (!g.state.selesai) g.langkah(false)
   const w = g.state.waktu
   g.langkah(true)
@@ -163,4 +178,153 @@ test('rekor: kesimpen kalau lebih cepet, aman kalau penyimpanan diblokir atau is
   const blokir = { getItem: () => { throw new Error('diblokir') }, setItem: () => { throw new Error('diblokir') } }
   assert.equal(catatRekor(blokir, 80).baru, true)
   assert.equal(catatRekor(undefined, 80).baru, true)
+})
+
+// --- godaan
+const garis = (g, jenis) => g.state.godaan.find((x) => x.jenis === jenis)
+/** Lari santai sampai 5 m sebelum garis. */
+function dekati(g, jenis) {
+  const x = garis(g, jenis)
+  while (g.state.jarak < x.jarak - 5) g.langkah(false)
+  return x
+}
+function lewati(g, x, ditahan) {
+  while (x.hasil === null) g.langkah(ditahan)
+}
+
+test('godaan: tiga macam, masing-masing sekali, di ruas lancar setelah start', () => {
+  for (let benih = 1; benih <= 30; benih++) {
+    const { godaan } = baru(benih).state
+    assert.deepEqual(godaan.map((x) => x.jenis).sort(), [...JENIS_GODAAN].sort())
+    assert.deepEqual(godaan.map((x) => Math.floor(x.jarak / RUAS)), [1, 4, 7])
+    for (const x of godaan) assert.ok(x.jarak % RUAS >= 150 && x.jarak % RUAS < 350, x.jarak)
+  }
+})
+
+test('godaan: urutan dan posisinya bisa beda tiap ronde', () => {
+  const susunan = new Set(Array.from({ length: 30 }, (_, i) => baru(i + 1).state.godaan.map((x) => x.jenis).join()))
+  assert.equal(susunan.size, 6)
+  assert.notEqual(baru(1).state.godaan[0].jarak, baru(2).state.godaan[0].jarak)
+})
+
+test('air, lepas: napas nambah, tapi sebentar melambat dan nggak bisa ngebut', () => {
+  const g = baru()
+  const x = dekati(g, 'air')
+  g.state.napas = 20
+  lewati(g, x, false)
+  assert.equal(x.hasil, 'lepas')
+  assert.ok(Math.abs(g.state.napas - (20 + AIR.napas)) < 1, `${g.state.napas}`)
+  const dari = g.state.jarak
+  for (let i = 0; i < 60; i++) g.langkah(true)
+  assert.equal(g.state.ngebut, false)
+  assert.ok(Math.abs(g.state.jarak - dari - AIR.kecepatan) < 1)
+  for (let i = 0; i < 20; i++) g.langkah(true)
+  assert.equal(g.state.ngebut, true)
+})
+
+test('air, tahan: lewat aja, napas nggak nambah', () => {
+  const g = baru()
+  const x = dekati(g, 'air')
+  g.state.napas = 40
+  lewati(g, x, true)
+  assert.equal(x.hasil, 'tahan')
+  assert.ok(g.state.napas < 40)
+  assert.equal(g.state.ngebut, true)
+})
+
+test('bapak-bapak, tahan: ngejar (lebih kenceng, lebih boros) sampai jari diangkat', () => {
+  const g = baru()
+  lewati(g, dekati(g, 'bapak'), true)
+  const a = { ...g.state }
+  g.langkah(true)
+  assert.ok(Math.abs(g.state.jarak - a.jarak - KONDISI.lancar.tahan * BAPAK.kencang * LANGKAH) < 1e-9)
+  assert.ok(Math.abs(a.napas - g.state.napas - KONDISI.lancar.boros * BAPAK.boros * LANGKAH) < 1e-9)
+  g.langkah(false)
+  g.langkah(true)
+  const b = g.state.napas
+  g.langkah(true)
+  assert.ok(Math.abs(b - g.state.napas - KONDISI.lancar.boros * LANGKAH) < 1e-9)
+})
+
+test('bapak-bapak: ngejarnya cuma 3 detik', () => {
+  const g = baru()
+  lewati(g, dekati(g, 'bapak'), true)
+  for (let i = 0; i < BAPAK.lama * 60 + 2; i++) g.langkah(true)
+  const a = g.state.napas, kondisi = kondisiDi(g.state.jarak)
+  g.langkah(true)
+  assert.ok(Math.abs(a - g.state.napas - KONDISI[kondisi].boros * LANGKAH) < 1e-9)
+})
+
+test('fotografer: gaya makan napas, santai nggak; fotonya nyimpen kondisi pas itu', () => {
+  const gaya = baru()
+  let x = dekati(gaya, 'foto')
+  gaya.state.napas = 50
+  lewati(gaya, x, true)
+  assert.ok(gaya.state.napas < 50 - FOTO.napas)
+  assert.equal(mukaFoto(gaya.state.foto), 'gaya')
+
+  const santai = baru()
+  x = dekati(santai, 'foto')
+  santai.state.napas = 20
+  lewati(santai, x, false)
+  assert.ok(santai.state.napas >= 20)
+  assert.equal(mukaFoto(santai.state.foto), 'ngos')
+})
+
+test('lagi tumbang lewat meja air: ikut minum, langsung bangun, ngebutnya nunggu abis minum', () => {
+  const g = baru()
+  const x = dekati(g, 'air')
+  Object.assign(g.state, { tumbang: true, diam: 0, napas: 5 })
+  lewati(g, x, false)
+  assert.ok(g.state.napas >= AIR.napas)
+  g.langkah(false)
+  g.langkah(true)
+  assert.equal(g.state.tumbang, false)
+  assert.equal(g.state.ngebut, false)
+  for (let i = 0; i < AIR.lama * 60; i++) g.langkah(true)
+  assert.equal(g.state.ngebut, true)
+})
+
+test('lagi tumbang dihitung lepas, dan kefoto apa adanya', () => {
+  const g = baru()
+  const x = dekati(g, 'foto')
+  Object.assign(g.state, { tumbang: true, diam: 0, napas: 5 })
+  lewati(g, x, true)
+  assert.equal(x.hasil, 'lepas')
+  assert.equal(mukaFoto(g.state.foto), 'tumbang')
+})
+
+test('godaan cuma ngaruh dikit: hoki urutan lebih kecil dari beda cara main', () => {
+  const semua = Array.from({ length: 60 }, (_, i) => main(bacaLintasan(), i + 1).waktu)
+  const hoki = Math.max(...semua) - Math.min(...semua)
+  const skill = cuekMedian() - waktu(bacaLintasan)
+  assert.ok(hoki < skill, `hoki ${hoki.toFixed(1)} dtk vs skill ${skill.toFixed(1)} dtk`)
+})
+
+// --- kartu finish
+const pilih = (air, bapak) => [{ jenis: 'air', hasil: air }, { jenis: 'bapak', hasil: bapak }, { jenis: 'foto', hasil: 'lepas' }]
+const tamat = (beda) => ({ jumlahTumbang: 0, napas: 0, foto: { gaya: false, napas: 80, tumbang: false }, godaan: pilih('tahan', 'tahan'), ...beda })
+
+test('gelar: satu, dari kejadian paling heboh', () => {
+  assert.equal(gelar(tamat({ jumlahTumbang: 1 })), 'Korban gengsi')
+  assert.equal(gelar(tamat({ jumlahTumbang: 1, godaan: pilih('tahan', 'lepas') })), 'Raja tumbang')
+  assert.equal(gelar(tamat({ foto: { gaya: false, napas: 10, tumbang: false } })), 'Foto aib')
+  assert.equal(gelar(tamat({ godaan: pilih('tahan', 'lepas') })), 'Kalah sama bapak-bapak')
+  assert.equal(gelar(tamat({ foto: { gaya: true, napas: 80, tumbang: false } })), 'Model dadakan')
+  assert.equal(gelar(tamat({ godaan: pilih('lepas', 'tahan') })), 'Anak hidrasi')
+  assert.equal(gelar(tamat({})), 'Anti disalip')
+})
+
+test('tantangan: satu, sesuai cara main barusan', () => {
+  assert.match(tantangan(tamat({ jumlahTumbang: 2, napas: 50 }), 100), /tanpa tumbang/)
+  assert.match(tantangan(tamat({ napas: 24 }), 100), /sisa 24%/)
+  assert.equal(tantangan(tamat({ napas: 5 }), 90 * LAJU), 'Tantangan: tembus di bawah 29:30.')
+})
+
+test('suara napas: makin tipis napasnya, makin cepet dan keras', () => {
+  const urut = [irama(90, false), irama(90, true), irama(50, true), irama(20, true)]
+  for (let i = 1; i < urut.length; i++) {
+    assert.ok(urut[i].jeda < urut[i - 1].jeda)
+    assert.ok(urut[i].keras > urut[i - 1].keras)
+  }
 })

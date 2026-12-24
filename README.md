@@ -2,7 +2,7 @@
 
 Game lari 5K di browser HP, setting-nya CFD Sudirman. Satu kontrol: **tahan** layar buat ngebut, **lepas** buat santai. Kejebak kerumunan, lepas = jalan kaki. Nebeng rombongan pacer, lepas pun kenceng. Napas habis = tumbang.
 
-**Status: prototipe kasar** buat ngetes rasanya. Belum ada gambar beneran, suara, kejadian di jalan, atau kartu finish lengkap.
+Di jalan ada tiga godaan, urutan dan posisinya diacak: meja air, bapak-bapak yang nyalip, sama fotografer. Semua dijawab pake tahan/lepas. Finish dapet kartu: waktu, gelar, foto muka, dan satu tantangan. Suara napas bisa dimatiin di layar awal.
 
 ## Jalanin
 
@@ -24,6 +24,7 @@ Cloudflare Workers, file statis dari `public/` (lihat `wrangler.jsonc`). Kalau r
 
 ## Isi
 
-- `public/game.js`: aturan main, nggak nyentuh DOM
+- `public/game.js`: aturan main, godaan, gelar, tantangan. Nggak nyentuh DOM
 - `public/main.js`: layar, input tahan/lepas, gambar
+- `public/suara.js`: suara napas (Web Audio, tanpa file suara)
 - `test.js`, `e2e.py`: test
