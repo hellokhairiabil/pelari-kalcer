@@ -12,14 +12,38 @@
 <main id="stage">
   <header class="atas">
     <div class="angka"><span id="jarak">0,0 km</span><span id="waktu">00:00</span></div>
-    <svg id="peta" viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Bentuk lintasan">
-      <path class="profil"/>
+    <svg id="peta" viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Peta lintasan">
+      <g class="isi-peta"/>
       <rect id="posisi" x="0" y="0" width="3" height="40"/>
     </svg>
   </header>
 
   <svg id="dunia" viewBox="0 28 390 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <g id="kamera"><path id="tanah"/><g id="patok"></g></g>
+    <defs>
+      <g id="orang">
+        <circle cy="-58" r="10"/>
+        <rect x="-8" y="-47" width="16" height="25" rx="7"/>
+        <path d="M-3 -24L-6 0M3 -24L7 0" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+      </g>
+      <g id="gerobak">
+        <path d="M-30 -62Q0 -90 30 -62Z"/>
+        <rect x="-2" y="-62" width="4" height="30"/>
+        <rect x="-24" y="-35" width="48" height="24" rx="3"/>
+        <circle cx="-13" cy="-7" r="7"/><circle cx="13" cy="-7" r="7"/>
+      </g>
+      <g id="sepeda" fill="none" stroke="currentColor" stroke-width="3">
+        <circle cx="-18" cy="-12" r="12"/><circle cx="18" cy="-12" r="12"/>
+        <path d="M-18 -12L-5 -30H10L18 -12M-5 -30L2 -12H-18M10 -30L7 -39H15"/>
+      </g>
+      <path id="kaki-pacer" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <g id="pacer">
+        <use href="#kaki-pacer"/>
+        <rect x="-7" y="-51" width="14" height="26" rx="6" transform="rotate(8 0 -28)"/>
+        <circle cx="4" cy="-62" r="10"/>
+      </g>
+    </defs>
+    <g id="kota"></g>
+    <g id="kamera"><path id="tanah"/><path id="marka"/><g id="ruas"></g><g id="patok"></g></g>
     <g id="pelari">
       <g id="angin"><path d="M-46 -62h22M-56 -44h30M-44 -26h20"/></g>
       <path id="kaki"/>
@@ -33,7 +57,7 @@
   <p id="kabar" role="status"></p>
 
   <footer class="bawah">
-    <p id="medan">Datar</p>
+    <p id="kondisi">Datar</p>
     <p id="depan">&nbsp;</p>
     <div id="napas" role="meter" aria-label="Napas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span></span></div>
     <p class="petunjuk">Tahan = ngebut · lepas = santai</p>
@@ -43,11 +67,12 @@
 
   <section id="layar-mulai" class="layar">
     <h1>Pelari Kalcer</h1>
-    <p class="sub">5K. Jangan sampai tumbang.</p>
-    <svg viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Lintasan: tiga tanjakan, tiga turunan"><path class="profil"/></svg>
+    <p class="sub">5K di CFD Sudirman. Jangan sampai tumbang.</p>
+    <svg viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Peta lintasan: tiga kerumunan, tiga rombongan pacer"><g class="isi-peta"/></svg>
     <ul>
       <li><b>Tahan</b> layar buat ngebut, <b>lepas</b> buat santai.</li>
-      <li>Di <b>tanjakan</b>, lepas = jalan kaki.</li>
+      <li>Kejebak <b class="rame">kerumunan</b>: lepas = jalan kaki.</li>
+      <li>Nebeng <b class="pacer">rombongan</b>: lepas pun kenceng.</li>
       <li>Napas habis = <b>tumbang</b>.</li>
     </ul>
     <p id="rekor-awal"></p>

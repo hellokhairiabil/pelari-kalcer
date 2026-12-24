@@ -1,6 +1,6 @@
 # Pelari Kalcer
 
-Game lari 5K di browser HP. Satu kontrol: **tahan** layar buat ngebut, **lepas** buat santai. Di tanjakan, lepas = jalan kaki. Napas habis = tumbang.
+Game lari 5K di browser HP, setting-nya CFD Sudirman. Satu kontrol: **tahan** layar buat ngebut, **lepas** buat santai. Kejebak kerumunan, lepas = jalan kaki. Nebeng rombongan pacer, lepas pun kenceng. Napas habis = tumbang.
 
 **Status: prototipe kasar** buat ngetes rasanya. Belum ada gambar beneran, suara, kejadian di jalan, atau kartu finish lengkap.
 

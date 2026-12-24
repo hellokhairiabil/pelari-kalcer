@@ -1,17 +1,9 @@
 // Layar, input tahan/lepas, dan gambar. Aturan mainnya di game.js.
-import { RUAS, LINTASAN, JARAK, buatLari, medanDi, formatWaktu, bacaRekor, catatRekor } from './game.js'
+import { RUAS, LINTASAN, JARAK, buatLari, kondisiDi, formatWaktu, bacaRekor, catatRekor } from './game.js'
 
 const $ = (s) => document.querySelector(s)
 const PX = 0.75 // px per meter
-const NAIK = 110 // tinggi satu tanjakan, px
 const PELARI = { x: 120, y: 270 }
-
-const TINGGI = LINTASAN.reduce((t, m) => [...t, t.at(-1) + (m === 'tanjakan' ? 1 : m === 'turunan' ? -1 : 0)], [0])
-function tinggiDi(jarak) {
-  const i = Math.min(Math.max(Math.floor(jarak / RUAS), 0), LINTASAN.length - 1)
-  const f = Math.min(Math.max(jarak / RUAS - i, 0), 1)
-  return TINGGI[i] + (TINGGI[i + 1] - TINGGI[i]) * f
-}
 
 const stage = $('#stage')
 const diam = matchMedia('(prefers-reduced-motion: reduce)')
@@ -25,27 +17,62 @@ let jari = null
 let ditahan = false
 let pengatur = 0
 
-// ---- gambar lintasan (sekali aja)
-const titik = TINGGI.map((h, i) => [i * RUAS * PX, -h * NAIK])
-const ujung = titik.at(-1)
-$('#tanah').setAttribute('d', `M-600 0 ${titik.map((p) => `L${p[0]} ${p[1]}`).join(' ')} L${ujung[0] + 800} ${ujung[1]} V1500 H-600 Z`)
+// ---- gambar jalan (sekali aja)
+const ujung = JARAK * PX + 800
+$('#tanah').setAttribute('d', `M-600 0 H${ujung} V1500 H-600 Z`)
+$('#marka').setAttribute('d', `M-600 34 H${ujung}`)
 $('#patok').innerHTML = [1, 2, 3, 4, 5].map((km) => {
-  const x = km * 1000 * PX, y = -tinggiDi(km * 1000) * NAIK
-  return `<line x1="${x}" y1="${y}" x2="${x}" y2="${y - 100}"/><text x="${x}" y="${y - 108}">${km === 5 ? 'FINISH' : km + ' km'}</text>`
+  const x = km * 1000 * PX
+  return `<line x1="${x}" y1="0" x2="${x}" y2="-100"/><text x="${x}" y="-108">${km === 5 ? 'FINISH' : km + ' km'}</text>`
 }).join('')
-const profil = 'M' + TINGGI.map((h, i) => `${i * (300 / LINTASAN.length)} ${34 - h * 28}`).join(' L')
-document.querySelectorAll('.profil').forEach((p) => p.setAttribute('d', profil))
+
+// Gedung di kejauhan.
+$('#kota').innerHTML = Array.from({ length: 28 }, (_, i) => {
+  const tinggi = 50 + ((i * 47) % 130)
+  return `<rect x="${-240 + i * 64}" y="${-tinggi}" width="${40 + ((i * 13) % 20)}" height="${tinggi}"/>`
+}).join('')
+
+const figur = (id, x, kelas = '', skala = 1) => `<use href="#${id}" class="${kelas}" transform="translate(${x} 0) scale(${skala})"/>`
+$('#ruas').innerHTML = LINTASAN.map((isi, i) => {
+  const awal = i * RUAS
+  if (isi === 'kerumunan') {
+    const orang = Array.from({ length: 16 }, (_, k) =>
+      figur('orang', awal * PX + 8 + k * 23 + ((k * 37) % 11), `warga w${k % 3}`, 0.75 + ((k * 53) % 30) / 100))
+    orang.splice(12, 0, figur('sepeda', awal * PX + 262, 'sepeda'))
+    orang.splice(5, 0, figur('gerobak', awal * PX + 118, 'gerobak'))
+    return `<g class="kerumunan">${orang.join('')}</g>`
+  }
+  if (isi === 'rombongan') {
+    const pacer = [-36, 40, 74].map((x) => figur('pacer', x)).join('')
+    return `<g class="rombongan" data-awal="${awal}">${pacer}<g class="balon"><path d="M74 -74V-108"/><circle cx="74" cy="-119" r="11"/></g></g>`
+  }
+  return ''
+}).join('')
+const rombongan = [...document.querySelectorAll('.rombongan')]
+
+// ---- peta kecil (atas layar dan layar awal): bentuk ikonnya beda, nggak cuma warnanya
+const petak = 300 / LINTASAN.length
+const peta = LINTASAN.map((isi, i) => {
+  const x = i * petak
+  if (isi === 'kerumunan') {
+    const orang = [6, 15, 24].map((d) => `<circle cx="${x + d}" cy="15" r="3.5"/><rect x="${x + d - 3}" y="20" width="6" height="11" rx="2"/>`)
+    return `<g class="peta-kerumunan">${orang.join('')}</g>`
+  }
+  if (isi === 'rombongan') return `<path class="peta-rombongan" d="M${x + 6} 15l7 8-7 8M${x + 17} 15l7 8-7 8"/>`
+  return ''
+}).join('')
+document.querySelectorAll('.isi-peta').forEach((g) => (g.innerHTML = `<path class="jalan-peta" d="M0 36H300"/>${peta}`))
 
 const tulis = (el, teks) => { if (el.textContent !== teks) el.textContent = teks }
-const NAMA = { datar: 'Datar', tanjakan: 'Tanjakan', turunan: 'Turunan' }
-const ATURAN = { datar: 'tahan: ngebut', tanjakan: 'lepas: jalan kaki', turunan: 'lepas pun kenceng' }
+const NAMA = { lancar: 'Jalan lancar', kerumunan: 'Kerumunan', rombongan: 'Rombongan' }
+const ATURAN = { lancar: 'tahan: ngebut', kerumunan: 'lepas: jalan kaki', rombongan: 'lepas pun kenceng' }
 
-// Telapak kaki nempel di tanah (ikut miring), badan yang condong.
-function gambarPelari(s, medan, jongkok, jalan) {
-  const miring = medan === 'tanjakan' ? NAIK / (RUAS * PX) : medan === 'turunan' ? -NAIK / (RUAS * PX) : 0
-  const ayun = diam.matches || fase !== 'lari' ? 8 : Math.sin(s.jarak / 9) * (s.ngebut ? 18 : jalan ? 6 : 12)
-  const condong = jongkok ? 65 : (s.ngebut ? 18 : 5) + (miring > 0 ? 8 : miring < 0 ? -6 : 0)
-  const kaki = (lutut, telapak) => `M0 -26 L${lutut} -13 L${telapak} ${-telapak * miring}`
+const ayunan = (jarak, lebar, geser = 0) => (diam.matches || fase !== 'lari' ? 8 : Math.sin(jarak / 9 + geser) * lebar)
+
+function gambarPelari(s, jongkok, jalan) {
+  const ayun = ayunan(s.jarak, s.ngebut ? 18 : jalan ? 6 : 12)
+  const condong = jongkok ? 65 : s.ngebut ? 18 : 5
+  const kaki = (lutut, telapak) => `M0 -26 L${lutut} -13 L${telapak} 0`
   $('#kaki').setAttribute('d', jongkok ? kaki(11, 4) + kaki(3, -8) : kaki(ayun, ayun - 4) + kaki(-ayun, -ayun - 6))
   $('#badan').setAttribute('transform', `rotate(${condong} 0 -26)`)
   // Bahu ikut muter sama badan; pas tumbang tangannya numpu di lutut.
@@ -54,15 +81,27 @@ function gambarPelari(s, medan, jongkok, jalan) {
   $('#tangan').setAttribute('d', `M${bahu} L${tangan}`)
 }
 
+// Rombongan nunggu di awal ruasnya, ikut lari bareng selama di situ, ketinggalan di ujungnya.
+function gambarRombongan(s) {
+  for (const grup of rombongan) {
+    const awal = Number(grup.dataset.awal)
+    grup.setAttribute('transform', `translate(${Math.min(Math.max(s.jarak, awal), awal + RUAS) * PX} 0)`)
+  }
+  const a = ayunan(s.jarak, 13, 1.5)
+  $('#kaki-pacer').setAttribute('d', `M0 -28 L${a} -14 L${a - 4} 0 M0 -28 L${-a} -14 L${-a - 6} 0`)
+}
+
 function gambar() {
   const s = lari.state
-  const medan = medanDi(s.jarak)
-  $('#kamera').setAttribute('transform', `translate(${PELARI.x - s.jarak * PX} ${PELARI.y + tinggiDi(s.jarak) * NAIK})`)
+  const kondisi = kondisiDi(s.jarak)
+  $('#kamera').setAttribute('transform', `translate(${PELARI.x - s.jarak * PX} ${PELARI.y})`)
+  $('#kota').setAttribute('transform', `translate(${PELARI.x - (diam.matches ? 0 : s.jarak * PX * 0.25)} ${PELARI.y})`)
   $('#pelari').setAttribute('transform', `translate(${PELARI.x} ${PELARI.y})`)
 
-  const jalan = s.tumbang && s.diam <= 0
   const jongkok = s.tumbang && s.diam > 0
-  gambarPelari(s, medan, jongkok, jalan)
+  const jalan = s.tumbang ? !jongkok : kondisi === 'kerumunan' && !s.ngebut
+  gambarPelari(s, jongkok, jalan)
+  gambarRombongan(s)
 
   tulis($('#jarak'), `${(Math.floor(s.jarak / 100) / 10).toFixed(1).replace('.', ',')} km`)
   tulis($('#waktu'), formatWaktu(s.waktu))
@@ -70,21 +109,25 @@ function gambar() {
   $('#napas span').style.width = `${s.napas}%`
   $('#napas').setAttribute('aria-valuenow', Math.round(s.napas))
   stage.classList.toggle('ngebut', s.ngebut)
+  stage.classList.toggle('tumbang', s.tumbang)
   stage.classList.toggle('sedang', s.napas <= 60 && s.napas > 30)
   stage.classList.toggle('gawat', s.napas <= 30)
 
-  tulis($('#medan'), `${NAMA[medan]} · ${ATURAN[medan]}`)
+  tulis($('#kondisi'), `${NAMA[kondisi]} · ${ATURAN[kondisi]}`)
   const i = Math.floor(s.jarak / RUAS) + 1
   const sisa = i * RUAS - s.jarak
   const nanti = LINTASAN[i]
-  tulis($('#depan'), nanti && nanti !== medan && sisa <= 300 ? `${NAMA[nanti]} ${Math.ceil(sisa / 50) * 50} m lagi` : '\u00a0')
+  tulis($('#depan'), nanti && nanti !== kondisi && sisa <= 300 ? `${NAMA[nanti]} ${Math.ceil(sisa / 50) * 50} m lagi` : '\u00a0')
 
+  // Petunjuk cuma di kerumunan dan rombongan yang pertama.
+  const baruMasuk = s.jarak % RUAS < 150
   let kabar = ''
   if (jongkok) kabar = 'TUMBANG! Pegang lutut dulu'
   else if (s.tumbang) kabar = 'Jalan dulu…'
   else if (s.kunci && ditahan) kabar = 'Angkat jari dulu'
   else if (s.napas <= 25) kabar = 'Ngos-ngosan!'
-  else if (medan === 'tanjakan' && s.jarak % RUAS < 150 && s.jarak < 1500) kabar = 'Nanjak! Lepas = jalan'
+  else if (kondisi === 'kerumunan' && baruMasuk && s.jarak < 1500) kabar = 'Rame! Lepas = jalan kaki'
+  else if (kondisi === 'rombongan' && baruMasuk && s.jarak < 2000) kabar = 'Nebeng! Lepas pun kenceng'
   tulis($('#kabar'), fase === 'lari' ? kabar : '')
 }
 

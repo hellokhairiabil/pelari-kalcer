@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { JARAK, LAJU, LANGKAH, MEDAN, ONGKOS_NGEBUT, medanDi, buatLari, formatWaktu, bacaRekor, catatRekor, KUNCI_REKOR } from './public/game.js'
+import { JARAK, LAJU, LANGKAH, KONDISI, ONGKOS_NGEBUT, kondisiDi, buatLari, formatWaktu, bacaRekor, catatRekor, KUNCI_REKOR } from './public/game.js'
 
-// --- bot: tiap cara main = fungsi (state, medan) -> lagi nahan atau nggak
+// --- bot: tiap cara main = fungsi (state, kondisi) -> lagi nahan atau nggak
 function main(bot) {
   const g = buatLari()
-  while (!g.state.selesai && g.state.waktu < 600) g.langkah(bot(g.state, medanDi(g.state.jarak)))
+  while (!g.state.selesai && g.state.waktu < 600) g.langkah(bot(g.state, kondisiDi(g.state.jarak)))
   return g.state
 }
 const nahanTerus = () => () => true
@@ -22,26 +22,26 @@ const histeresis = (atas, bawah) => {
 // Sprint penutup: begitu napas cukup sampai finish, tahan terus.
 const penutup = () => {
   let on = false
-  return (s) => (on ||= JARAK - s.jarak <= (Math.max(s.napas - ONGKOS_NGEBUT, 0) / MEDAN.datar.boros) * MEDAN.datar.tahan)
+  return (s) => (on ||= JARAK - s.jarak <= (Math.max(s.napas - ONGKOS_NGEBUT, 0) / KONDISI.lancar.boros) * KONDISI.lancar.tahan)
 }
 const cuek = (atas, bawah) => () => {
   const h = histeresis(atas, bawah), p = penutup()
   return (s) => p(s) || h(s.napas)
 }
 const bacaLintasan = () => {
-  const datar = histeresis(80, 40), naik = histeresis(15, 5), p = penutup()
-  return (s, medan) => {
+  const lancar = histeresis(80, 40), rame = histeresis(15, 5), p = penutup()
+  return (s, kondisi) => {
     if (p(s)) return true
-    if (medan === 'turunan') return false
-    return medan === 'tanjakan' ? naik(s.napas) : datar(s.napas)
+    if (kondisi === 'rombongan') return false
+    return kondisi === 'kerumunan' ? rame(s.napas) : lancar(s.napas)
   }
 }
 const startKekencengan = () => {
   const lanjut = bacaLintasan()
   let tumbang = false
-  return (s, medan) => {
+  return (s, kondisi) => {
     tumbang ||= s.jumlahTumbang > 0
-    return tumbang ? lanjut(s, medan) : true
+    return tumbang ? lanjut(s, kondisi) : true
   }
 }
 const waktu = (buatBot) => main(buatBot()).waktu
@@ -64,7 +64,7 @@ test('lepas terus: tetap finish, tapi lambat', () => {
   assert.ok(s.waktu > waktu(bacaLintasan) * 1.2)
 })
 
-test('baca lintasan ngalahin yang cuek sama tanjakan, minimal 4%', () => {
+test('baca lintasan ngalahin yang cuek sama kerumunan, minimal 4%', () => {
   assert.ok(waktu(bacaLintasan) < cuekMedian() * 0.96, `${waktu(bacaLintasan)} vs ${cuekMedian()}`)
 })
 
@@ -88,9 +88,9 @@ test('tiap mulai ngebut ada ongkosnya, sekali per pencetan', () => {
   const g = buatLari()
   g.langkah(true)
   const a = g.state.napas
-  assert.ok(Math.abs(a - (100 - ONGKOS_NGEBUT - MEDAN.datar.boros * LANGKAH)) < 1e-9)
+  assert.ok(Math.abs(a - (100 - ONGKOS_NGEBUT - KONDISI.lancar.boros * LANGKAH)) < 1e-9)
   g.langkah(true)
-  assert.ok(Math.abs(a - g.state.napas - MEDAN.datar.boros * LANGKAH) < 1e-9)
+  assert.ok(Math.abs(a - g.state.napas - KONDISI.lancar.boros * LANGKAH) < 1e-9)
 })
 
 test('habis tumbang: berhenti, jalan, dan baru bisa ngebut lagi setelah jari diangkat', () => {
@@ -107,11 +107,19 @@ test('habis tumbang: berhenti, jalan, dan baru bisa ngebut lagi setelah jari dia
   assert.equal(g.state.ngebut, true)
 })
 
-test('di tanjakan, lepas jauh lebih pelan', () => {
-  assert.ok(MEDAN.tanjakan.lepas < MEDAN.datar.lepas / 2)
-  assert.equal(medanDi(0), 'datar')
-  assert.equal(medanDi(1000), 'tanjakan')
-  assert.equal(medanDi(JARAK), 'turunan')
+test('di kerumunan, lepas berarti jalan kaki (jauh lebih pelan)', () => {
+  assert.ok(KONDISI.kerumunan.lepas < KONDISI.lancar.lepas / 2)
+})
+
+test('nebeng rombongan: lepas pun lebih kenceng dari ngebut sendirian', () => {
+  assert.ok(KONDISI.rombongan.lepas > KONDISI.lancar.tahan)
+})
+
+test('isi lintasan: lancar di start, kerumunan di 1000 m, rombongan di 1500 m dan di finish', () => {
+  assert.equal(kondisiDi(0), 'lancar')
+  assert.equal(kondisiDi(1000), 'kerumunan')
+  assert.equal(kondisiDi(1500), 'rombongan')
+  assert.equal(kondisiDi(JARAK), 'rombongan')
 })
 
 test('layar 60 Hz dan 120 Hz hasilnya sama', () => {

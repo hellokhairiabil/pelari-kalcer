@@ -1,13 +1,14 @@
 // Aturan main. Nggak nyentuh DOM, jadi bisa dites pakai Node.
 export const RUAS = 500
-export const LINTASAN = ['datar', 'datar', 'tanjakan', 'turunan', 'datar', 'tanjakan', 'turunan', 'datar', 'tanjakan', 'turunan']
+// Jalanan CFD Sudirman, datar. Bedanya di isi jalan.
+export const LINTASAN = ['lancar', 'lancar', 'kerumunan', 'rombongan', 'lancar', 'kerumunan', 'rombongan', 'lancar', 'kerumunan', 'rombongan']
 export const JARAK = RUAS * LINTASAN.length
 
 // lepas/tahan = meter game per detik. boros/pulih = napas per detik.
-export const MEDAN = {
-  datar: { lepas: 50, tahan: 70, boros: 10, pulih: 5 },
-  tanjakan: { lepas: 20, tahan: 55, boros: 16, pulih: 6 },
-  turunan: { lepas: 75, tahan: 85, boros: 8, pulih: 8 },
+export const KONDISI = {
+  lancar: { lepas: 50, tahan: 70, boros: 10, pulih: 5 },
+  kerumunan: { lepas: 20, tahan: 55, boros: 16, pulih: 6 }, // lepas = kejebak jalan kaki, tahan = nyelip
+  rombongan: { lepas: 75, tahan: 85, boros: 8, pulih: 8 }, // nebeng rombongan pacer
 }
 export const ONGKOS_NGEBUT = 2 // tiap mulai ngebut; bikin spam rugi
 export const TUMBANG = { diam: 2, jalan: 15, bangun: 40, pulih: 4 }
@@ -15,7 +16,7 @@ export const TUMBANG = { diam: 2, jalan: 15, bangun: 40, pulih: 4 }
 export const LAJU = 1.1 // waktu game dipercepat biar satu ronde sekitar 90 detik
 export const LANGKAH = 1 / 60 // aturan jalan dengan langkah tetap, nggak ngikut refresh layar
 
-export const medanDi = (jarak) => LINTASAN[Math.min(Math.max(Math.floor(jarak / RUAS), 0), LINTASAN.length - 1)]
+export const kondisiDi = (jarak) => LINTASAN[Math.min(Math.max(Math.floor(jarak / RUAS), 0), LINTASAN.length - 1)]
 
 /** Waktu lari yang ditampilin: 90 detik main = 30:00. */
 export function formatWaktu(detikGame) {
@@ -29,7 +30,7 @@ export function buatLari() {
 
   function langkah(ditahan) {
     if (s.selesai) return
-    const m = MEDAN[medanDi(s.jarak)]
+    const m = KONDISI[kondisiDi(s.jarak)]
     if (!ditahan) s.kunci = false
     const tahan = ditahan && !s.kunci && !s.tumbang
     if (tahan && !s.ngebut) s.napas -= ONGKOS_NGEBUT
@@ -76,7 +77,8 @@ export function buatLari() {
   return { state: s, langkah, maju }
 }
 
-// Nomor versi + lintasan ada di kunci: kalau lintasan berubah, rekor lama nggak nyampur.
+// Nomor versi + lintasan ada di kunci: kalau angka atau urutan lintasan berubah, naikin
+// nomornya biar rekor lama nggak nyampur. Ganti nama/gambar ruas doang nggak perlu.
 export const KUNCI_REKOR = 'pelari-kalcer:rekor:v1:lintasan-1'
 
 export function bacaRekor(simpanan) {

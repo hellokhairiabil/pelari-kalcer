@@ -19,9 +19,12 @@ class Hp:
     def __init__(self, browser, **opsi):
         ukuran = opsi.pop("viewport", {"width": 390, "height": 760})
         blokir = opsi.pop("blokir_simpanan", False)
+        rekor = opsi.pop("rekor", None)
         self.ctx = browser.new_context(viewport=ukuran, has_touch=True, is_mobile=True, **opsi)
         if blokir:
             self.ctx.add_init_script("Object.defineProperty(window, 'localStorage', {get() { throw new Error('diblokir') }})")
+        if rekor:
+            self.ctx.add_init_script(f"localStorage.setItem('pelari-kalcer:rekor:v1:lintasan-1', '{rekor}')")
         self.page = self.ctx.new_page()
         self.salah = []
         self.page.on("pageerror", lambda e: self.salah.append(str(e)))
@@ -58,6 +61,16 @@ class Hp:
     def mulai(self):
         self.page.click("#mulai")
         self.lewat(2.3)
+
+    def di_jalan(self, sel):
+        """Berapa elemen `sel` yang lagi keliatan di area jalan."""
+        return self.page.evaluate("""(sel) => {
+            const d = document.querySelector('#dunia').getBoundingClientRect()
+            return [...document.querySelectorAll(sel)].filter((e) => {
+                const r = e.getBoundingClientRect()
+                return r.width > 0 && r.right > d.left && r.left < d.right && r.bottom > d.top && r.top < d.bottom
+            }).length
+        }""", sel)
 
     def shot(self, nama):
         if SHOT:
@@ -209,18 +222,72 @@ def tes_finish(b):
     assert waktu in hp.teks("#rekor-awal")
     hp.beres()
 
-def tes_tanjakan(b):
+def sampai(hp, nama, tiap_aba_aba=None):
+    """Lari santai sampai masuk ruas `nama`. Harus ada aba-aba di layar sebelum sampai."""
+    ditandai = False
+    for _ in range(120):
+        hp.lewat(0.5)
+        if hp.teks("#kondisi").startswith(nama):
+            assert ditandai, f"nggak ada aba-aba sebelum {nama}"
+            return
+        if nama in hp.teks("#depan"):
+            ditandai = True
+            if tiap_aba_aba:
+                tiap_aba_aba()
+    raise AssertionError(f"nggak nyampe {nama}: {hp.teks('#kondisi')}")
+
+def tes_kerumunan(b):
+    hp = Hp(b)
+    for peta in ("#peta", "#layar-mulai svg"):
+        assert hp.page.locator(f"{peta} .peta-kerumunan").count() == 3
+        assert hp.page.locator(f"{peta} .peta-rombongan").count() == 3
+    hp.mulai()
+    keliatan = []
+    sampai(hp, "Kerumunan", lambda: keliatan.append(hp.di_jalan(".kerumunan .warga")))
+    # di tengah jalan aba-aba (sekitar 150 m lagi) orangnya udah harus keliatan
+    assert keliatan[len(keliatan) // 2] >= 3, ("orangnya harus keliatan sebelum sampai", keliatan)
+    assert "jalan kaki" in hp.teks("#kondisi")
+    assert "Lepas = jalan" in hp.teks("#kabar")
+    hp.lewat(3)
+    hp.shot("4-kerumunan")
+    hp.beres()
+
+def tes_rombongan(b):
     hp = Hp(b)
     hp.mulai()
-    for _ in range(60):
+    x = lambda: hp.page.locator(".rombongan .balon").first.bounding_box()["x"]
+    jauh = x(); hp.lewat(1)
+    assert x() < jauh, "belum sampai: rombongan di depan, makin deket"
+    sampai(hp, "Rombongan")
+    assert "lepas pun kenceng" in hp.teks("#kondisi")
+    assert "Nebeng" in hp.teks("#kabar")
+    bareng = x(); hp.lewat(2)
+    hp.shot("4b-rombongan")
+    assert hp.teks("#kondisi").startswith("Rombongan")
+    assert abs(x() - bareng) < 1, "selama di ruasnya, rombongan ikut lari bareng"
+    for _ in range(20):
         hp.lewat(0.5)
-        if hp.teks("#medan").startswith("Tanjakan"):
+        if not hp.teks("#kondisi").startswith("Rombongan"):
             break
-        if "m lagi" in hp.teks("#depan"):
-            assert "Tanjakan" in hp.teks("#depan")
-    assert "jalan kaki" in hp.teks("#medan")
     hp.lewat(1)
-    hp.shot("4-tanjakan")
+    assert x() < bareng - 20, "ruasnya abis: rombongan ketinggalan"
+    hp.beres()
+
+def tes_rombongan_ditinggal(b):
+    # edge: napas habis pas lagi nebeng -> rombongan memudar, bukan keliatan masih bareng
+    hp = Hp(b)
+    hp.mulai()
+    pudar = lambda: float(hp.page.locator(".rombongan").first.evaluate("e => getComputedStyle(e).opacity"))
+    sampai(hp, "Rombongan")
+    assert pudar() == 1
+    for _ in range(70):  # tiap mulai ngebut ada ongkosnya, jadi mencet cepet nguras napas
+        hp.tahan(); hp.lewat(0.02); hp.lepas(); hp.lewat(0.02)
+        if "TUMBANG" in hp.teks("#kabar"):
+            break
+    assert "TUMBANG" in hp.teks("#kabar"), (hp.teks("#kabar"), hp.napas())
+    assert hp.teks("#kondisi").startswith("Rombongan")
+    assert pudar() < 0.5
+    hp.shot("4c-ditinggal")
     hp.beres()
 
 def tes_penyimpanan_diblokir(b):
@@ -239,8 +306,10 @@ def tes_penyimpanan_diblokir(b):
 
 def tes_ukuran_dan_gerakan(b):
     for w, h in ((320, 568), (360, 640), (430, 932), (844, 390), (1280, 800)):
-        hp = Hp(b, viewport={"width": w, "height": h})
+        # udah punya rekor = layar awal paling tinggi
+        hp = Hp(b, viewport={"width": w, "height": h}, rekor=120)
         hp.shot(f"mulai-{w}x{h}")
+        assert hp.page.locator("#layar-mulai svg").bounding_box()["height"] >= 40, (w, h, "peta di layar awal kegencet")
         for sel in ("#layar-mulai h1", "#mulai", "#layar-mulai .kecil"):
             kotak = hp.page.locator(sel).bounding_box()
             assert kotak["y"] >= 0 and kotak["y"] + kotak["height"] <= h, (w, h, sel, kotak)
